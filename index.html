@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>ThreadOS — Multithreading Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Rajdhani:wght@400;500;600;700&family=Exo+2:wght@300;400;600;800&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+<div id="scanline"></div>
+<canvas id="bgCanvas"></canvas>
+
+<!-- Header -->
+<header id="appHeader">
+  <div class="header-left">
+    <div class="logo-box">
+      <span class="logo-icon">⬡</span>
+      <div>
+        <div class="logo-title">THREAD<span>OS</span></div>
+        <div class="logo-sub">Multithreading Simulator v2.0</div>
+      </div>
+    </div>
+  </div>
+  <nav class="tab-nav">
+    <button class="tab-btn active" data-tab="dashboard">
+      <span class="tab-icon">◈</span> Dashboard
+    </button>
+    <button class="tab-btn" data-tab="models">
+      <span class="tab-icon">⬡</span> Thread Models
+    </button>
+    <button class="tab-btn" data-tab="sync">
+      <span class="tab-icon">⬢</span> Synchronization
+    </button>
+    <button class="tab-btn" data-tab="scheduler">
+      <span class="tab-icon">◉</span> CPU Scheduler
+    </button>
+    <button class="tab-btn" data-tab="learn">
+      <span class="tab-icon">◎</span> Learn
+    </button>
+  </nav>
+  <div class="header-right">
+    <div class="sys-info">
+      <div class="sys-badge" id="globalClock">⏱ 0ms</div>
+      <div class="sys-badge live" id="activeThreadCount">◉ 0 threads</div>
+    </div>
+  </div>
+</header>
+
+<!-- Main -->
+<main id="appMain">
+
+  <!-- ══════════════ DASHBOARD TAB ══════════════ -->
+  <section class="tab-content active" id="tab-dashboard">
+    <div class="dash-grid">
+
+      <!-- CPU Cores Visual -->
+      <div class="panel cpu-panel">
+        <div class="panel-header">
+          <span class="panel-title">CPU CORES</span>
+          <div class="panel-controls">
+            <label class="ctrl-label">Cores</label>
+            <input type="range" id="coreCount" min="1" max="8" value="4" class="slider"/>
+            <span class="slider-val" id="coreCountVal">4</span>
+          </div>
+        </div>
+        <div class="cpu-cores-grid" id="cpuCoresGrid"></div>
+      </div>
+
+      <!-- Thread Pool -->
+      <div class="panel thread-pool-panel">
+        <div class="panel-header">
+          <span class="panel-title">THREAD POOL</span>
+          <div class="panel-controls">
+            <button class="btn btn-sm btn-spawn" id="btnSpawnThread">+ Spawn Thread</button>
+            <button class="btn btn-sm btn-danger" id="btnKillAll">Kill All</button>
+          </div>
+        </div>
+        <div class="thread-pool-container" id="threadPool"></div>
+      </div>
+
+      <!-- State Machine Visualizer -->
+      <div class="panel state-panel">
+        <div class="panel-header">
+          <span class="panel-title">THREAD STATE MACHINE</span>
+        </div>
+        <div class="state-machine-viz" id="stateMachineViz">
+          <svg id="stateSVG" width="100%" height="260"></svg>
+        </div>
+        <div class="state-legend">
+          <span class="legend-item new">● NEW</span>
+          <span class="legend-item ready">● READY</span>
+          <span class="legend-item running">● RUNNING</span>
+          <span class="legend-item waiting">● WAITING</span>
+          <span class="legend-item blocked">● BLOCKED</span>
+          <span class="legend-item terminated">● TERMINATED</span>
+        </div>
+      </div>
+
+      <!-- Live Stats -->
+      <div class="panel stats-panel">
+        <div class="panel-header"><span class="panel-title">LIVE METRICS</span></div>
+        <div class="stats-grid">
+          <div class="stat-card" style="--accent:#00f5d4">
+            <div class="stat-val" id="statRunning">0</div>
+            <div class="stat-lbl">Running</div>
+          </div>
+          <div class="stat-card" style="--accent:#fee440">
+            <div class="stat-val" id="statReady">0</div>
+            <div class="stat-lbl">Ready</div>
+          </div>
+          <div class="stat-card" style="--accent:#f15bb5">
+            <div class="stat-val" id="statWaiting">0</div>
+            <div class="stat-lbl">Waiting</div>
+          </div>
+          <div class="stat-card" style="--accent:#9b5de5">
+            <div class="stat-val" id="statBlocked">0</div>
+            <div class="stat-lbl">Blocked</div>
+          </div>
+          <div class="stat-card" style="--accent:#fb5607">
+            <div class="stat-val" id="statCompleted">0</div>
+            <div class="stat-lbl">Completed</div>
+          </div>
+          <div class="stat-card" style="--accent:#3a86ff">
+            <div class="stat-val" id="statContextSwitch">0</div>
+            <div class="stat-lbl">Ctx Switches</div>
+          </div>
+        </div>
+        <div class="throughput-chart-wrap">
+          <div class="panel-sub-title">THROUGHPUT (threads/sec)</div>
+          <canvas id="throughputCanvas" height="80"></canvas>
+        </div>
+      </div>
+
+      <!-- Event Log -->
+      <div class="panel log-panel">
+        <div class="panel-header">
+          <span class="panel-title">SYSTEM LOG</span>
+          <button class="btn btn-sm" id="btnClearLog">Clear</button>
+        </div>
+        <div class="event-log" id="eventLog"></div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ══════════════ MODELS TAB ══════════════ -->
+  <section class="tab-content" id="tab-models">
+    <div class="models-header">
+      <h2 class="section-title">Threading Models</h2>
+      <p class="section-desc">Explore the three fundamental multithreading architectures. Click a model to activate its simulation.</p>
+    </div>
+    <div class="model-selector">
+      <button class="model-btn active" data-model="many-to-one">
+        <div class="model-icon">M→1</div>
+        <div class="model-name">Many-to-One</div>
+        <div class="model-tag">User Level</div>
+      </button>
+      <button class="model-btn" data-model="one-to-one">
+        <div class="model-icon">1→1</div>
+        <div class="model-name">One-to-One</div>
+        <div class="model-tag">Kernel Level</div>
+      </button>
+      <button class="model-btn" data-model="many-to-many">
+        <div class="model-icon">M→M</div>
+        <div class="model-name">Many-to-Many</div>
+        <div class="model-tag">Hybrid</div>
+      </button>
+    </div>
+
+    <div class="model-arena" id="modelArena">
+      <canvas id="modelCanvas"></canvas>
+      <div class="model-controls-panel">
+        <div class="model-info-box" id="modelInfoBox"></div>
+        <div class="model-ctrl-row">
+          <label class="ctrl-label">User Threads</label>
+          <input type="range" id="modelUserThreads" min="1" max="8" value="4" class="slider"/>
+          <span class="slider-val" id="modelUserVal">4</span>
+        </div>
+        <div class="model-ctrl-row" id="kernelCtrlRow">
+          <label class="ctrl-label">Kernel Threads</label>
+          <input type="range" id="modelKernelThreads" min="1" max="8" value="4" class="slider"/>
+          <span class="slider-val" id="modelKernelVal">4</span>
+        </div>
+        <div class="model-ctrl-row">
+          <button class="btn btn-primary" id="btnRunModel">▶ Run Simulation</button>
+          <button class="btn" id="btnStopModel">■ Stop</button>
+        </div>
+        <div class="model-pros-cons" id="modelProsCons"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════ SYNC TAB ══════════════ -->
+  <section class="tab-content" id="tab-sync">
+    <div class="sync-layout">
+
+      <div class="sync-selector-col">
+        <h3 class="col-title">MECHANISM</h3>
+        <button class="sync-btn active" data-sync="semaphore">
+          <span class="sync-icon">⟳</span>
+          <div>
+            <div class="sync-name">Semaphore</div>
+            <div class="sync-sub">Counting & Binary</div>
+          </div>
+        </button>
+        <button class="sync-btn" data-sync="monitor">
+          <span class="sync-icon">◈</span>
+          <div>
+            <div class="sync-name">Monitor</div>
+            <div class="sync-sub">Mutex + Condition</div>
+          </div>
+        </button>
+        <button class="sync-btn" data-sync="producer-consumer">
+          <span class="sync-icon">⇄</span>
+          <div>
+            <div class="sync-name">Producer-Consumer</div>
+            <div class="sync-sub">Bounded Buffer</div>
+          </div>
+        </button>
+        <button class="sync-btn" data-sync="readers-writers">
+          <span class="sync-icon">⬡</span>
+          <div>
+            <div class="sync-name">Readers-Writers</div>
+            <div class="sync-sub">Read/Write Lock</div>
+          </div>
+        </button>
+        <button class="sync-btn" data-sync="dining">
+          <span class="sync-icon">⬢</span>
+          <div>
+            <div class="sync-name">Dining Philosophers</div>
+            <div class="sync-sub">Deadlock Demo</div>
+          </div>
+        </button>
+      </div>
+
+      <div class="sync-arena-col">
+        <div class="sync-arena-header" id="syncArenaHeader"></div>
+        <canvas id="syncCanvas"></canvas>
+        <div class="sync-controls-row" id="syncControlsRow"></div>
+      </div>
+
+      <div class="sync-info-col">
+        <div class="sync-code-box" id="syncCodeBox">
+          <div class="code-header">PSEUDOCODE</div>
+          <pre id="syncCodePre"></pre>
+        </div>
+        <div class="sync-event-box">
+          <div class="code-header">EVENTS</div>
+          <div id="syncEventLog" class="sync-log"></div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ══════════════ SCHEDULER TAB ══════════════ -->
+  <section class="tab-content" id="tab-scheduler">
+    <div class="sched-layout">
+      <div class="sched-top">
+        <div class="algo-selector">
+          <h3 class="col-title">ALGORITHM</h3>
+          <div class="algo-btns">
+            <button class="algo-btn active" data-algo="fcfs">FCFS</button>
+            <button class="algo-btn" data-algo="sjf">SJF</button>
+            <button class="algo-btn" data-algo="rr">Round Robin</button>
+            <button class="algo-btn" data-algo="priority">Priority</button>
+            <button class="algo-btn" data-algo="mlfq">MLFQ</button>
+          </div>
+          <div class="algo-params" id="algoParams"></div>
+          <div class="sched-controls">
+            <button class="btn btn-primary" id="btnRunSched">▶ Run</button>
+            <button class="btn" id="btnResetSched">↺ Reset</button>
+            <button class="btn btn-sm" id="btnAddSchedProc">+ Add Process</button>
+          </div>
+        </div>
+        <div class="sched-queue-panel">
+          <h3 class="col-title">READY QUEUE</h3>
+          <div id="schedReadyQueue" class="sched-queue"></div>
+        </div>
+        <div class="sched-cpu-panel">
+          <h3 class="col-title">CPU</h3>
+          <div id="schedCPU" class="sched-cpu-viz"></div>
+        </div>
+      </div>
+      <div class="gantt-panel">
+        <div class="panel-header">
+          <span class="panel-title">GANTT CHART</span>
+          <div class="gantt-legend" id="ganttLegend"></div>
+        </div>
+        <div class="gantt-scroll-wrap">
+          <canvas id="ganttCanvas" height="140"></canvas>
+        </div>
+      </div>
+      <div class="sched-metrics-panel">
+        <div class="metric-box">
+          <div class="metric-val" id="metricAvgWait">0ms</div>
+          <div class="metric-lbl">Avg Wait Time</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-val" id="metricAvgTurnaround">0ms</div>
+          <div class="metric-lbl">Avg Turnaround</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-val" id="metricThroughput">0</div>
+          <div class="metric-lbl">Throughput</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-val" id="metricCpuUtil">0%</div>
+          <div class="metric-lbl">CPU Utilization</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════ LEARN TAB ══════════════ -->
+  <section class="tab-content" id="tab-learn">
+    <div class="learn-layout">
+      <div class="learn-nav">
+        <div class="learn-nav-title">CONCEPTS</div>
+        <button class="learn-nav-btn active" data-topic="threads">What are Threads?</button>
+        <button class="learn-nav-btn" data-topic="models">Threading Models</button>
+        <button class="learn-nav-btn" data-topic="semaphore">Semaphores</button>
+        <button class="learn-nav-btn" data-topic="monitor">Monitors</button>
+        <button class="learn-nav-btn" data-topic="deadlock">Deadlock</button>
+        <button class="learn-nav-btn" data-topic="scheduling">CPU Scheduling</button>
+      </div>
+      <div class="learn-content" id="learnContent"></div>
+    </div>
+  </section>
+
+</main>
+
+<script src="engine.js"></script>
+<script src="models.js"></script>
+<script src="sync.js"></script>
+<script src="scheduler.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
